@@ -45,6 +45,9 @@ export const APP_MODULES = [
     color: '#c5ff6f', colorKey: 'lime', countLabel: 'Import your recipes', order: 90,
   },
   {
+    id: 'life-plans', path: '/plans', label: 'Plans', name: 'Wishlist & Goals', description: 'Plan purchases, milestones, images, and meaningful countdowns.', color: '#ffd166', colorKey: 'amber', countLabel: 'Wishlist & goals', order: 105,
+  },
+  {
     id: 'progress-tracker', path: '/progress-tracker', label: 'Progress Tracker', name: 'Progress Tracker',
     description: 'Create goals, log daily metrics, and watch your numbers move over time.',
     color: '#9fe3ff', colorKey: 'cyan', countLabel: 'Goal dashboard', order: 100,
@@ -59,6 +62,11 @@ export const APP_MODULES = [
     description: 'Manage your profile details and sign-in security.',
     color: '#9fe3ff', colorKey: 'cyan', countLabel: 'Profile & security', order: 120,
     navigation: false,
+  },
+  {
+    id: 'gmail-inbox', path: '/inbox', label: 'Inbox', name: 'Gmail Inbox',
+    description: 'Review selected recent emails and create CBoard tasks when you choose.',
+    color: '#ffb3bd', colorKey: 'pink', countLabel: 'Actionable email', order: 130,
   },
 ];
 

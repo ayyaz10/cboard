@@ -354,6 +354,7 @@ export function getCreditOverview(state, asOfDate = new Date().toISOString().sli
   const dueSoon = getCreditDueSoon(state, asOfDate, transactionIndex), overdue = getOverdueCreditPayments(state, asOfDate, transactionIndex);
   return {
     outstanding: active.reduce((sum, item) => sum + getCreditAgreementBalances(state, item, transactionIndex).totalRemaining, 0),
+    totalRepayable: active.reduce((sum, item) => sum + (Number.isSafeInteger(item.totalRepayable) ? item.totalRepayable : 0), 0),
     principalOutstanding: active.reduce((sum, item) => sum + getCreditAgreementBalances(state, item, transactionIndex).principalRemaining, 0),
     financeCostRemaining: active.reduce((sum, item) => sum + getCreditAgreementBalances(state, item, transactionIndex).financeCostRemaining, 0),
     monthlyCommitment: getMonthlyCreditCommitment(state, asOfDate, transactionIndex),

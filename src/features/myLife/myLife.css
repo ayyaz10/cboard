@@ -39,3 +39,6 @@
 .life-areas-summary-list button > span:first-child { font-size:1.4rem; }
 .life-areas-summary-list button > span:last-child { display:grid; gap:.2rem; }
 .life-areas-summary-list small { color:var(--text-muted, #777); }
+
+.life-nutrition-metrics small { color:var(--color-text-secondary); font-size:.72rem; }
+.life-shopping-preview { display:grid; gap:.3rem; margin:0; padding-left:1.2rem; color:var(--color-text-secondary); }

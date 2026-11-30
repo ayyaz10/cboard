@@ -31,6 +31,12 @@ export function getTimelineWindow(view, now = new Date()) {
   return { startAt: '1000-01-01T00:00:00.000Z', endAt: '9999-01-01T00:00:00.000Z', includeUndated: true };
 }
 
+export function getCalendarWindow(view, now = new Date()) {
+  if (view === 'all') return null;
+  if (view === 'today') return getTodayWindow(now);
+  return getTimelineWindow(view, now);
+}
+
 export function getOverdueWindow(now = new Date()) {
   const end = localMidnight(now);
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - OVERDUE_LOOKBACK_DAYS);

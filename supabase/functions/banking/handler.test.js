@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchAllTransactions, pendingBookingMatch, transactionIdentity, transactionProjection } from './handler.js';
+import { createBankingHandler, fetchAllTransactions, pendingBookingMatch, transactionIdentity, transactionProjection } from './handler.js';
 
 test('transaction pagination continues across an empty page with a continuation key', async () => {
   const pages = [
@@ -57,4 +57,59 @@ test('two same-merchant same-day transactions with distinct entry references rem
   const first = transactionIdentity({ entry_reference: 'purchase-a', transaction_id: 'change-1' });
   const second = transactionIdentity({ entry_reference: 'purchase-b', transaction_id: 'change-2' });
   assert.notEqual(first.entryReference, second.entryReference);
+});
+
+test('Banking OPTIONS allows only exact configured origins and returns CORS headers', async () => {
+  const values = { APP_ORIGIN: 'https://cboard.example', APP_CORS_ORIGINS: 'https://cboard.example,http://localhost:5173' };
+  const handler = createBankingHandler({ createClient: () => { throw new Error('unexpected auth client'); }, env: key => values[key] });
+  const allowed = await handler(new Request('https://project.example/functions/v1/banking', { method: 'OPTIONS', headers: { origin: 'http://localhost:5173', 'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization,apikey,content-type' } }));
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+  assert.match(allowed.headers.get('access-control-allow-headers'), /authorization/);
+  assert.equal(allowed.headers.get('access-control-allow-methods'), 'POST, OPTIONS');
+  const denied = await handler(new Request('https://project.example/functions/v1/banking', { method: 'OPTIONS', headers: { origin: 'http://localhost:51730', 'access-control-request-method': 'POST' } }));
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+});
+
+test('Banking error responses keep CORS headers for an approved local origin', async () => {
+  const values = { APP_ORIGIN: 'https://cboard.example', APP_CORS_ORIGINS: 'http://localhost:5173' };
+  const handler = createBankingHandler({ createClient: () => { throw new Error('unexpected auth client'); }, env: key => values[key] });
+  const malformed = await handler(new Request('https://project.example/functions/v1/banking', { method: 'POST', headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' }, body: '{' }));
+  assert.equal(malformed.status, 400);
+  assert.equal(malformed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+  const unauthenticated = await handler(new Request('https://project.example/functions/v1/banking', { method: 'POST', headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' }, body: JSON.stringify({ action: 'list' }) }));
+  assert.equal(unauthenticated.status, 401);
+  assert.equal(unauthenticated.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+});
+test('production origin is allowed and authenticated Banking list needs no provider credentials', async () => {
+  const values = { APP_ORIGIN: 'https://cboard.example', SUPABASE_URL: 'https://project.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'server-key', BANKING_ALLOWED_USER_EMAIL: 'owner@example.test' };
+  const calls = [];
+  const createClient = (url, key, options) => {
+    calls.push({ key, options });
+    if (key === 'anon') return { auth: { getUser: async () => ({ data: { user: { id: 'owner-id', email: 'owner@example.test' } }, error: null }) } };
+    return { from: () => {
+      const query = { select: () => query, eq: () => query, neq: () => query, order: () => query, then: resolve => resolve({ data: [], error: null }) };
+      return query;
+    } };
+  };
+  const handler = createBankingHandler({ createClient, env: key => values[key] });
+  const result = await handler(new Request('https://project.example/functions/v1/banking', { method: 'POST', headers: { origin: 'https://cboard.example', authorization: 'Bearer verified-session', 'content-type': 'application/json' }, body: JSON.stringify({ action: 'list' }) }));
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('access-control-allow-origin'), 'https://cboard.example');
+  assert.deepEqual(await result.json(), { connections: [], accounts: [], transactions: [] });
+  assert.equal(calls[0].options.global.headers.Authorization, 'Bearer verified-session');
+  assert.equal(calls[1].key, 'server-key');
+});
+
+test('missing provider credentials fail only provider actions and retain allowed-origin CORS', async () => {
+  const values = { APP_ORIGIN: 'https://cboard.example', SUPABASE_URL: 'https://project.example', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'server-key', BANKING_ALLOWED_USER_EMAIL: 'owner@example.test' };
+  const createClient = (url, key) => key === 'anon'
+    ? { auth: { getUser: async () => ({ data: { user: { id: 'owner-id', email: 'owner@example.test' } }, error: null }) } }
+    : { from: () => { throw new Error('provider should not be called'); } };
+  const handler = createBankingHandler({ createClient, env: key => values[key], fetchImpl: () => { throw new Error('provider should not be called'); } });
+  const result = await handler(new Request('https://project.example/functions/v1/banking', { method: 'POST', headers: { origin: 'https://cboard.example', authorization: 'Bearer verified-session', 'content-type': 'application/json' }, body: JSON.stringify({ action: 'aspsps' }) }));
+  assert.equal(result.status, 502);
+  assert.equal(result.headers.get('access-control-allow-origin'), 'https://cboard.example');
+  assert.equal((await result.json()).error, 'Bank service is temporarily unavailable.');
 });

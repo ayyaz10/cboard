@@ -1,4 +1,4 @@
-import { loadFinance } from './financeService.js';
+﻿import { loadFinance } from './financeService.js';
 import { loadTraining } from './trainingService.js';
 import { getFoodDiaryDays } from './foodDiaryService.js';
 import { loadLatestWeights } from './weightService.js';
@@ -6,9 +6,10 @@ import { getUserScopedClient, assertSupabaseResult } from './supabaseCrud.js';
 import { normalizeFinanceState, today as financeToday } from '../features/finance/financeData.js';
 import { deriveFinancePosition } from '../features/finance/financeLedger.js';
 import { financeSummary } from '../features/finance/financeMath.js';
+import { buildFinancialCommitments } from '../features/finance/financialCommitments.js';
 import { getCreditDueSoon, getOverdueCreditPayments } from '../features/finance/creditPurchases.js';
 import { validateState, dayIndex, localDate } from '../features/training/trainingData.js';
-import { diaryTotals } from '../features/diary/diaryData.js';
+import { summarizeWeightEntries, summarizeFoodDay, summarizeShoppingList } from '../features/myLife/lifeOverview.js';
 import { GOAL_KEY, emptyGoals, hydrateCalculatedGoals } from '../features/nutrition/nutritionGoals.js';
 
 function paymentSummary(row) {
@@ -17,17 +18,22 @@ function paymentSummary(row) {
 }
 
 export async function loadFinanceLifeSummary(expectedUserId) {
-  const data = await loadFinance({ runAutomations: false });
+  // Dashboard summaries use saved Finance state and stay available independently
+  // from the optional Banking integration. The Finance screen loads bank data.
+  const data = await loadFinance({ runAutomations: false, includeBankData: false });
   if (data.userId !== expectedUserId) throw new Error('Your account changed. Reload My Life.');
-  if (data.bankError) throw new Error(data.bankError);
   const state = normalizeFinanceState(data.state);
   const asOfDate = financeToday();
   const month = asOfDate.slice(0, 7);
   const position = deriveFinancePosition(state);
   const monthly = financeSummary(state, month);
+  const commitments = buildFinancialCommitments(state, month, asOfDate);
+  const commitmentMetrics = commitments.metrics('actual');
   return { currency: state.settings.currency, spendable: position.spendable,
     debtOutstanding: position.debtOutstanding, monthlyIncome: monthly.income,
     monthlyExpenses: monthly.expenses,
+    monthlyCreditCommitments: commitments.creditCommitments, creditBurdenPercent: commitmentMetrics.burdenPercent,
+    estimatedRemainingIncome: commitmentMetrics.estimatedRemaining,
     overduePayments: getOverdueCreditPayments(state, asOfDate).slice(0, 20).map(paymentSummary),
     upcomingPayments: getCreditDueSoon(state, asOfDate).slice(0, 20).map(paymentSummary) };
 }
@@ -69,7 +75,7 @@ export async function loadGoalLifeSummary(expectedUserId) {
 
 export async function loadWeightLifeSummary(expectedUserId) {
   const entries = await loadLatestWeights(expectedUserId, 2);
-  return entries.map(entry => ({ date: entry.date, weightKg: Number(entry.weight_kg) }));
+  return summarizeWeightEntries(entries);
 }
 
 export async function loadFoodLifeSummary(expectedUserId) {
@@ -81,10 +87,16 @@ export async function loadFoodLifeSummary(expectedUserId) {
   assertSupabaseResult(targetResult);
   const targetValue = targetResult.data?.value;
   const targets = targetValue ? hydrateCalculatedGoals(targetValue) : emptyGoals();
-  const day = days.find(entry => entry.date === date), meals = day?.meals || [];
-  const calories = diaryTotals(meals).calories;
-  return { date, mealCount: meals.filter(meal => meal.items?.length).length,
-    foodCount: meals.reduce((count, meal) => count + (meal.items?.length || 0), 0),
-    calories: calories.known ? calories.value : null, caloriesMissing: calories.missing,
-    calorieTarget: targets.calories };
+  const day = days.find(entry => entry.date === date);
+  return summarizeFoodDay({ date, day, targets });
+}
+
+export async function loadGroceriesLifeSummary(expectedUserId) {
+  const { client, userId } = await getUserScopedClient();
+  if (userId !== expectedUserId) throw new Error('Your account changed. Reload My Life.');
+  const result = await client.from('user_tool_preferences')
+    .select('shopping:value->shopping')
+    .eq('user_id', userId).eq('key', 'groceries:v1').maybeSingle();
+  assertSupabaseResult(result);
+  return summarizeShoppingList(result.data?.shopping);
 }

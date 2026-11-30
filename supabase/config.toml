@@ -67,7 +67,7 @@ openai_api_key = "env(OPENAI_API_KEY)"
 
 # Email testing server. Emails sent with the local dev setup are not actually sent - rather, they
 # are monitored, and you can view the emails that would have been sent from the web interface.
-[inbucket]
+[local_smtp]
 enabled = true
 # Port to use for the email testing server web interface.
 port = 54324
@@ -325,6 +325,20 @@ enabled = true
 # the caller with auth.getUser inside the handler.
 verify_jwt = false
 entrypoint = "./functions/banking/index.ts"
+
+[functions.google-calendar]
+enabled = true
+# Google OAuth callback requests have no Supabase JWT. User-facing actions verify
+# the signed-in user with auth.getUser inside the handler.
+verify_jwt = false
+entrypoint = "./functions/google-calendar/index.ts"
+
+[functions.gmail]
+enabled = true
+# Gmail OAuth callback requests have no Supabase JWT. User-facing actions verify
+# the signed-in user with auth.getUser inside the handler.
+verify_jwt = false
+entrypoint = "./functions/gmail/index.ts"
 
 [functions.username-login]
 enabled = true

@@ -138,15 +138,27 @@ export function transactionProjection(row) {
   };
 }
 
+function corsFor(request, env) {
+  const origin = request.headers.get('origin');
+  const configuredOrigins = [env('APP_ORIGIN'), ...(env('APP_CORS_ORIGINS') || '').split(',')]
+    .map(value => value?.trim()).filter(Boolean);
+  const headers = {
+    'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info',
+    'access-control-allow-methods': 'POST, OPTIONS',
+    vary: 'Origin',
+  };
+  const allowedOrigin = !origin || configuredOrigins.includes(origin);
+  if (origin && allowedOrigin) headers['access-control-allow-origin'] = origin;
+  return { cors: headers, allowedOrigin };
+}
 export function createBankingHandler({ createClient, env = key => Deno.env.get(key), fetchImpl = fetch }) {
   return async request => {
-    const origin = request.headers.get('origin');
-    const allowedOrigin = env('APP_ORIGIN');
-    const cors = { 'access-control-allow-headers': 'authorization, apikey, content-type, x-client-info', 'access-control-allow-methods': 'POST, GET, OPTIONS', ...(allowedOrigin && origin === allowedOrigin ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {}) };
-    if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
+    const { cors, allowedOrigin } = corsFor(request, env);
+    if (request.method === 'OPTIONS') return allowedOrigin ? new Response(null, { status: 204, headers: cors }) : response(403, { error: 'Origin not allowed.' }, cors);
 
     const url = new URL(request.url);
     if (url.pathname.endsWith('/callback')) return callback(request, cors);
+    if (!allowedOrigin) return response(403, { error: 'Origin not allowed.' }, cors);
     if (request.method !== 'POST') return response(405, { error: 'Method not allowed.' }, cors);
 
     let body;
@@ -166,13 +178,12 @@ export function createBankingHandler({ createClient, env = key => Deno.env.get(k
         return response(403, { error: 'Bank connections are enabled only for the account owner.' }, cors);
       }
       admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
-      const config = configuration(env);
       switch (body.action) {
-        case 'aspsps': return response(200, await providerRequest(config, `/aspsps?${new URLSearchParams({ country: 'GB', psu_type: 'personal', service: 'AIS' })}`, {}, fetchImpl), cors);
-        case 'start': return response(200, await startAuthorization({ admin, userId: user.id, body, config, fetchImpl }), cors);
+        case 'aspsps': return response(200, await providerRequest(configuration(env), `/aspsps?${new URLSearchParams({ country: 'GB', psu_type: 'personal', service: 'AIS' })}`, {}, fetchImpl), cors);
+        case 'start': return response(200, await startAuthorization({ admin, userId: user.id, body, config: configuration(env), fetchImpl }), cors);
         case 'list': return response(200, await listData(admin, user.id), cors);
-        case 'sync': return response(200, await sync({ admin, userId: user.id, connectionId: body.connectionId, config, fetchImpl }), cors);
-        case 'disconnect': return response(200, await disconnect({ admin, userId: user.id, connectionId: body.connectionId, config, fetchImpl }), cors);
+        case 'sync': return response(200, await sync({ admin, userId: user.id, connectionId: body.connectionId, config: configuration(env), fetchImpl }), cors);
+        case 'disconnect': return response(200, await disconnect({ admin, userId: user.id, connectionId: body.connectionId, config: configuration(env), fetchImpl }), cors);
         case 'hide': return response(200, await hideTransaction(admin, user.id, body.transactionId, body.hidden !== false), cors);
         default: return response(400, { error: 'Unsupported bank action.' }, cors);
       }

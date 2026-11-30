@@ -1,0 +1,23 @@
+.google-calendar-settings { align-content:start; }
+.google-calendar-settings header { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; }
+.google-calendar-connected,.google-calendar-message { margin:0; color:var(--color-success); font-size:.9rem; font-weight:750; overflow-wrap:anywhere; }
+.google-calendar-error { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; color:var(--color-danger); font-weight:700; }
+.google-calendar-list { display:grid; gap:.55rem; min-width:0; margin:0; padding:.8rem; border:1px solid var(--color-border); border-radius:var(--radius-input); }
+.google-calendar-list legend { padding:0 .35rem; font-size:.85rem; font-weight:800; }
+.google-calendar-option { display:flex; align-items:flex-start; gap:.6rem; min-width:0; padding:.5rem; border:1px solid var(--color-border); border-radius:var(--radius-input); background:var(--surface-secondary); }
+.google-calendar-option input { flex:0 0 auto; width:1.1rem; height:1.1rem; accent-color:var(--color-accent); }
+.google-calendar-option span { display:grid; min-width:0; gap:.15rem; }
+.google-calendar-option strong { overflow-wrap:anywhere; }
+.google-calendar-option small { color:var(--color-text-secondary); }
+.google-calendar-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+@media(max-width:600px) { .google-calendar-actions > button { flex:1 1 100%; } }
+.google-calendar-disclosure,.gmail-privacy-disclosure,.backup-disclosure { min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-input); background:var(--surface-secondary); }
+.google-calendar-disclosure > summary,.gmail-privacy-disclosure > summary,.backup-disclosure > summary { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.75rem .85rem; color:var(--color-text); font-size:.83rem; font-weight:800; cursor:pointer; list-style:none; }
+.google-calendar-disclosure > summary::-webkit-details-marker,.gmail-privacy-disclosure > summary::-webkit-details-marker,.backup-disclosure > summary::-webkit-details-marker { display:none; }
+.google-calendar-disclosure > summary::after,.gmail-privacy-disclosure > summary::after,.backup-disclosure > summary::after { content:'+'; color:var(--color-accent-text); font-size:1rem; }
+.google-calendar-disclosure[open] > summary::after,.gmail-privacy-disclosure[open] > summary::after,.backup-disclosure[open] > summary::after { content:'−'; }
+.google-calendar-count,.backup-disclosure-count { flex:none; color:var(--color-text-secondary); font-size:.72rem; font-weight:750; }
+.google-calendar-disclosure .google-calendar-list { margin:.1rem .55rem .55rem; max-height:17rem; overflow:auto; }
+.google-calendar-settings .google-calendar-connected { padding:.55rem .7rem; border-radius:.7rem; background:var(--surface-secondary); font-size:.8rem; }
+.google-calendar-settings .google-calendar-actions > .auth-primary { flex:1 1 auto; }
+@media (max-width:600px) { .google-calendar-settings .google-calendar-actions > button { flex:1 1 auto; } }

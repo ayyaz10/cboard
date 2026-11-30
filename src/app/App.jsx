@@ -9,6 +9,7 @@ import { migrateLocalStorageData } from '../services/dataMigrationService';
 import { getCurrentPathWithSearch, getRouteBoundaryKey, navigateTo, useRoute } from './useRoute';
 import { observeWorkspaceSetup } from './workspaceSetup';
 import { RouteErrorBoundary } from './RouteErrorBoundary.jsx';
+import { clearGmailCache } from '../services/gmailService.js';
 const CalculatorBoard = lazy(() => import('../features/calculators/CalculatorBoard').then(module => ({ default: module.CalculatorBoard })));
 import {
   calculators,
@@ -18,6 +19,7 @@ const ProgressTracker = lazy(() => import('../features/progressTracker/ProgressT
 const FocusTimerPage = lazy(() => import('../features/focusTimer/FocusTimerPage').then(module => ({ default: module.FocusTimerPage })));
 const NotebookPage = lazy(() => import('../features/notebook/NotebookPage').then(module => ({ default: module.NotebookPage })));
 const LifeAreasPage = lazy(() => import('../features/lifeAreas/LifeAreasPage.jsx').then(module => ({ default: module.LifeAreasPage })));
+const LifePlansPage = lazy(() => import('../features/lifePlans/LifePlansPage.jsx').then(module => ({ default: module.LifePlansPage })));
 const Recipes = lazy(() => import('../features/recipes/Recipes').then(module => ({ default: module.Recipes })));
 const Groceries = lazy(() => import('../features/groceries/Groceries').then(module => ({ default: module.Groceries })));
 const WeightProgress = lazy(() => import('../features/weightProgress/WeightProgress.jsx').then(module => ({ default: module.WeightProgress })));
@@ -27,6 +29,7 @@ const ThemePreview = lazy(() => import('../components/pages/ThemePreview.jsx').t
 const Training = lazy(() => import('../features/training/Training.jsx').then(module => ({ default: module.Training })));
 const HabitImprovementHome = lazy(() => import('../features/drivingImprovement/HabitImprovementHome.jsx').then(module => ({ default: module.HabitImprovementHome })));
 const HabitImprovementDetail = lazy(() => import('../features/drivingImprovement/DrivingImprovement.jsx').then(module => ({ default: module.HabitImprovementDetail })));
+const GmailInboxPage = lazy(() => import('../features/gmail/GmailInboxPage.jsx').then(module => ({ default: module.GmailInboxPage })));
 
 export default function App() {
   const route = useRoute();
@@ -43,6 +46,7 @@ function AppContent() {
   const cachedUserIdRef = useRef(null);
 
   useEffect(() => {
+    clearGmailCache(cachedUserIdRef.current);
     const accountChanged = cachedUserIdRef.current && cachedUserIdRef.current !== user?.id;
     cachedUserIdRef.current = user?.id || null;
     if (accountChanged) import('../services/drivingImprovementService.js').then(({ clearDrivingWorkspaceCache }) => clearDrivingWorkspaceCache());
@@ -184,11 +188,14 @@ function AppContent() {
     return <Suspense fallback={<RouteLoading label="Loading Life Areas..." />}><LifeAreasPage key={`${user.id}:${segments[0] || 'root'}`} areaId={segments[0] || ''} itemId={segments[1] || ''} /></Suspense>;
   }
 
+  if (route === '/plans') return <Suspense fallback={<RouteLoading label="Loading Plans..." />}><LifePlansPage key={user.id} /></Suspense>;
+
   if (route === '/groceries') return <Suspense fallback={<RouteLoading label="Loading Groceries..." />}><Groceries key={user.id} /></Suspense>;
 
   if (route === '/weight-progress') return <Suspense fallback={<RouteLoading label="Loading Weight Progress..." />}><WeightProgress key={user.id} /></Suspense>;
 
   if (route === '/finance' || route.startsWith('/finance/debt/')) return <Suspense fallback={<RouteLoading label="Loading Finance..." />}><FinancePage key={user.id} userId={user.id} /></Suspense>;
+  if (route === '/inbox') return <Suspense fallback={<RouteLoading label="Loading Gmail..." />}><GmailInboxPage key={user.id} userId={user.id} /></Suspense>;
   if (route === '/account') return <Suspense fallback={<RouteLoading label="Loading Profile..." />}><ProfilePage key={user.id} /></Suspense>;
   if (route === '/training') return <Suspense fallback={<main className="panel m-6 p-6" role="status">Loading Training...</main>}><Training key={user.id} /></Suspense>;
   if (route === '/driving-improvement') return <main className="panel m-6 p-6" role="status">Opening Driving Improvement...</main>;

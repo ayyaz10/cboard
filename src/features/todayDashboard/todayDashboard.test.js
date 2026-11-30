@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getGreeting, getIncomplete, getNextReminder, getOverdueWindow, getTodayWindow, getTimelineWindow, sortByDueAt } from './todayDashboard.js';
+import { getCalendarWindow, getGreeting, getIncomplete, getNextReminder, getOverdueWindow, getTodayWindow, getTimelineWindow, sortByDueAt } from './todayDashboard.js';
 
 const item = (id, dueAt, completedAt = null) => ({ id, dueAt, completedAt });
 
@@ -48,4 +48,13 @@ test('timeline views use local calendar boundaries including DST changes', () =>
   assert.equal(Date.parse(weekSpring.endAt) - Date.parse(weekSpring.startAt), 167 * 60 * 60 * 1000);
   assert.equal(Date.parse(weekAutumn.endAt) - Date.parse(weekAutumn.startAt), 169 * 60 * 60 * 1000);
   assert.equal(getTimelineWindow('all', spring).includeUndated, true);
+});
+
+test('Google Calendar uses a short Today range instead of the task overdue lookback', () => {
+  const now = new Date('2026-11-23T12:00:00Z');
+  const taskRange = getTimelineWindow('today', now);
+  const calendarRange = getCalendarWindow('today', now);
+  assert.ok(Date.parse(taskRange.endAt) - Date.parse(taskRange.startAt) > 300 * 86400000);
+  assert.ok(Date.parse(calendarRange.endAt) - Date.parse(calendarRange.startAt) <= 9 * 86400000);
+  assert.equal(getCalendarWindow('all', now), null);
 });

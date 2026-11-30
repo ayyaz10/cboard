@@ -1,3 +1,5 @@
+import { diaryTotals } from '../diary/diaryData.js';
+
 function localDateKey(value) {
   const date = value instanceof Date? value : new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
@@ -5,6 +7,31 @@ function localDateKey(value) {
 }
 
 function titleKey(value) { return String(value || '').trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+payment$/, ''); }
+
+export function summarizeWeightEntries(entries = []) {
+  const values = entries.map(entry => ({ date: entry.date, weightKg: Number(entry.weight_kg) }))
+    .filter(entry => entry.date && Number.isFinite(entry.weightKg));
+  return values.map((entry, index) => ({ ...entry,
+    changeKg: index === 0 && values[1] ? entry.weightKg - values[1].weightKg : null }));
+}
+
+export function summarizeFoodDay({ date, day, targets = {} } = {}) {
+  const meals = day?.meals || [];
+  const totals = diaryTotals(meals);
+  const nutrients = Object.fromEntries(['calories', 'protein', 'carbs', 'fat'].map(key => [key, {
+    value: totals[key].known ? totals[key].value : null,
+    missing: totals[key].missing,
+    target: Number.isFinite(targets[key]) && (key === 'calories' ? targets[key] > 0 : targets[key] >= 0) ? targets[key] : null,
+  }]));
+  return { date, mealCount: meals.filter(meal => meal.items?.length).length,
+    foodCount: meals.reduce((count, meal) => count + (meal.items?.length || 0), 0), nutrients };
+}
+
+export function summarizeShoppingList(shopping = []) {
+  const active = shopping.filter(item => item && item.checked !== true);
+  return { activeCount: active.length,
+    preview: active.map(item => String(item.name || '').trim()).filter(Boolean).slice(0, 3) };
+}
 
 export function buildAttentionItems({ items = [], finance = null, training = null, now = new Date() } = {}) {
   const today = localDateKey(now), candidates = [];

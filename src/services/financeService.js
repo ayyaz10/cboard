@@ -50,14 +50,16 @@ function runFinanceAutomations(state, date = today()) {
   return changed;
 }
 
-export async function loadFinance({ runAutomations = true } = {}) {
+export async function loadFinance({ runAutomations = true, includeBankData = true } = {}) {
   const { client, userId } = await getUserScopedClient();
   const result = await client.from('finance_workspaces').select('state,updated_at').eq('user_id', userId).maybeSingle();
   assertSupabaseResult(result);
   const state = normalizeFinanceState(result.data?.state);
   let bankData = { connections: [], accounts: [], transactions: [] };
   let bankError = '';
-  try { bankData = await loadBankData(); } catch (error) { bankError = error.message || 'Bank connections are temporarily unavailable.'; }
+  if (includeBankData) {
+    try { bankData = await loadBankData(); } catch (error) { bankError = error.message || 'Bank connections are temporarily unavailable.'; }
+  }
   const savedById = new Map(state.transactions.map(item => [item.id, item]));
   const bankTransactions = (bankData.transactions || []).filter(item => !item.hiddenAt).map(item => {
     const saved = savedById.get(item.id);

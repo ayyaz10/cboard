@@ -17,13 +17,48 @@ async function prepare(page) {
   const records = new Map();
   const tasks = new Map();
   let listCalls = 0;
+  let bankingCalls = 0;
   let dashboardPreference = null;
   let failNextPreferenceWrite = false;
+  let googleCalendarConnected = false;
+  let googleCalendarEvents = [];
+  let googleCalendarList = [];
+  let selectedCalendarIds = [];
+  let googleCalendarCalls = 0;
+  let googleCalendarRange = null;
+  let gmailConnected = false, gmailMessages = [], gmailInboxCalls = 0;
+  let profileSaveCalls = 0;
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.hostname !== new URL(supabaseUrl).hostname) return route.continue();
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (url.pathname.endsWith('/auth/v1/user')) return json(user);
+    if (url.pathname.endsWith('/rest/v1/profiles')) {
+      const method = route.request().method();
+      const selection = url.searchParams.get('select');
+      if (method === 'GET' && selection === 'avatar_path') return json([{ avatar_path: null }]);
+      if (method === 'PATCH') { profileSaveCalls += 1; const body = route.request().postDataJSON(); return json({ ...body, created_at: user.created_at, avatar_path: null }); }
+      return json([]);
+    }
+    if (url.pathname.endsWith('/functions/v1/banking')) { bankingCalls += 1; return json({ error: 'Bank service is temporarily unavailable.' }, 502); }
+    if (url.pathname.endsWith('/functions/v1/gmail')) {
+      const { action } = route.request().postDataJSON();
+      if (action === 'status') return json({ connected: gmailConnected, accountEmail: gmailConnected ? 'inbox@example.invalid' : null, reauthorizationRequired: false });
+      if (action === 'inbox') { gmailInboxCalls += 1; return json({ connected: gmailConnected, accountEmail: 'inbox@example.invalid', messages: gmailConnected ? gmailMessages : [] }); }
+      if (action === 'disconnect') { gmailConnected = false; return json({ disconnected: true, providerRevocationRequested: false, providerRevocationSkipped: true }); }
+      if (action === 'connect') return json({ authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fgmail.readonly' });
+      return json({ error: 'Unsupported Gmail action.' }, 400);
+    }
+    if (url.pathname.endsWith('/functions/v1/google-calendar')) {
+      googleCalendarCalls += 1;
+      const { action } = route.request().postDataJSON();
+      if (action === 'events') { const payload = route.request().postDataJSON(); googleCalendarRange = { startAt: payload.startAt, endAt: payload.endAt }; return json({ connected: googleCalendarConnected, selectedCalendarCount: selectedCalendarIds.length, events: googleCalendarConnected ? googleCalendarEvents : [], partial: false }); }
+      if (action === 'status') return json({ connected: googleCalendarConnected, accountIdentifier: googleCalendarConnected ? 'primary@example.invalid' : null, selectedCalendarIds, reauthorizationRequired: false });
+      if (action === 'calendars') return json({ connected: googleCalendarConnected, calendars: googleCalendarList, selectedCalendarIds });
+      if (action === 'select-calendars') { selectedCalendarIds = route.request().postDataJSON().calendarIds; return json({ selectedCalendarIds }); }
+      if (action === 'disconnect') { googleCalendarConnected = false; return json({ disconnected: true, providerRevocationRequested: false, providerRevocationSkipped: true }); }
+      return json({ connected: googleCalendarConnected, calendars: googleCalendarList, selectedCalendarIds });
+    }
     if (url.pathname.includes('/rest/v1/rpc/create_user_reminder')) {
       const args = route.request().postDataJSON();
       const row = records.get(args.p_id) || { id: args.p_id, title: args.p_title, due_at: args.p_due_at, completed_at: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
@@ -64,7 +99,7 @@ async function prepare(page) {
     }    if (url.pathname.includes('/rest/v1/')) return json([]);
     return route.continue();
   });
-  return { records, listCalls: () => listCalls, getDashboardPreference: () => dashboardPreference, simulateRemoteDashboardChange: value => { dashboardPreference = { user_id: userId, key: 'cboard:dashboard-widgets:v1', value, updated_at: new Date(Date.now() + 1000).toISOString() }; }, failNextPreferenceWrite: () => { failNextPreferenceWrite = true; } };
+  return { records, tasks, listCalls: () => listCalls, bankingCalls: () => bankingCalls, googleCalendarCalls: () => googleCalendarCalls, calendarRange: () => googleCalendarRange, connectGoogleCalendar: (events = [], calendars = [{ id: 'primary', name: 'Personal', primary: true }]) => { googleCalendarConnected = true; googleCalendarEvents = events; googleCalendarList = calendars; selectedCalendarIds = calendars.length ? [calendars[0].id] : []; }, selectedCalendars: () => selectedCalendarIds, getDashboardPreference: () => dashboardPreference, simulateRemoteDashboardChange: value => { dashboardPreference = { user_id: userId, key: 'cboard:dashboard-widgets:v1', value, updated_at: new Date(Date.now() + 1000).toISOString() }; }, failNextPreferenceWrite: () => { failNextPreferenceWrite = true; }, gmailInboxCalls: () => gmailInboxCalls, profileSaveCalls: () => profileSaveCalls, connectGmail: (messages = []) => { gmailConnected = true; gmailMessages = messages; } };
 }
 
 async function fillLocalDueDate(page, offsetMinutes = 90) {
@@ -77,6 +112,15 @@ async function fillLocalDueDate(page, offsetMinutes = 90) {
   await page.locator('#quick-capture-reminder-time').fill(fields.time);
 }
 
+
+test('dashboard startup does not request Banking or show a Banking error when disconnected', async ({ page }) => {
+  const fixture = await prepare(page);
+  await page.goto('/cboard/board');
+  await expect(page.getByRole('heading', { name: 'Finance Overview' })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(fixture.bankingCalls()).toBe(0);
+  await expect(page.getByText('Bank connections are temporarily unavailable.')).toHaveCount(0);
+});
 test('Today shows Quick Capture reminder, completes it, and preserves module navigation', async ({ page }) => {
   const fixture = await prepare(page);
   await page.goto('/cboard/board');
@@ -137,6 +181,101 @@ test('Today layout remains usable on desktop width', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
 
+test('selected Google Calendar events appear in the agenda and stay read-only', async ({ page }) => {
+  const fixture = await prepare(page);
+  const start = await page.evaluate(() => new Date(Date.now() + 60 * 60_000).toISOString());
+  const end = await page.evaluate(() => new Date(Date.now() + 90 * 60_000).toISOString());
+  fixture.connectGoogleCalendar([{ id: 'google-event-1', calendarId: 'primary', calendarName: 'Personal', title: 'Dentist appointment', startAt: start, endAt: end, source: 'google-calendar' }]);
+
+  await page.goto('/cboard/board');
+  const event = page.locator('[data-timeline-type="google-event"]');
+  await expect(event.getByText('Dentist appointment')).toBeVisible();
+  await expect(event.getByText('Google Calendar · Personal')).toBeVisible();
+  await expect(event.getByRole('button')).toHaveCount(0);
+  expect(fixture.googleCalendarCalls()).toBeGreaterThan(0);
+  expect(Date.parse(fixture.calendarRange().endAt) - Date.parse(fixture.calendarRange().startAt)).toBeLessThanOrEqual(9 * 24 * 60 * 60 * 1000);
+
+  await page.getByRole('button', { name: 'All Tasks', exact: true }).click();
+  await expect(page.getByText('Dentist appointment', { exact: true })).toHaveCount(0);
+});
+
+test('Gmail remains optional, appears only when its dashboard widget is enabled, and creates a task on confirmation', async ({ page }) => {
+  const fixture = await prepare(page);
+  fixture.connectGmail([{
+    id: 'mail-1', sender: 'Accounts <accounts@example.test>', subject: 'Invoice payment due Friday',
+    receivedAt: new Date().toISOString(), snippet: 'Your invoice is due. Amount £42.',
+    labels: ['INBOX'], gmailUrl: 'https://mail.google.com/mail/u/0/?authuser=inbox%40example.invalid#all/mail-1',
+  }]);
+  await page.goto('/cboard/board');
+  expect(fixture.gmailInboxCalls()).toBe(0);
+  fixture.simulateRemoteDashboardChange({
+    version: 1,
+    widgets: [
+      { id: 'next-action', size: 'compact' }, { id: 'today-agenda', size: 'expanded' },
+      { id: 'needs-attention', size: 'compact' }, { id: 'finance-overview', size: 'compact' },
+      { id: 'goals-progress', size: 'compact' }, { id: 'training', size: 'compact' },
+      { id: 'pinned-tools', size: 'compact' }, { id: 'gmail-inbox', size: 'compact' },
+    ],
+    pinnedTools: [],
+  });
+  await page.reload();
+  const widget = page.locator('[data-dashboard-widget="gmail-inbox"]');
+  await expect(widget.getByText('Invoice payment due Friday')).toBeVisible();
+  expect(fixture.gmailInboxCalls()).toBeGreaterThan(0);
+  await expect(page.locator('[data-dashboard-widget="needs-attention"]').getByText('Invoice payment due Friday')).toBeVisible();
+  await page.getByRole('link', { name: 'Open Inbox' }).click();
+  await expect(page.getByRole('heading', { name: 'Gmail', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open in Gmail' })).toHaveAttribute('href', /authuser=inbox%40example.invalid/);
+  await page.getByRole('button', { name: 'Create Task' }).click();
+  await expect(page.getByRole('heading', { name: 'Create task' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create task', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Task saved' })).toBeVisible();
+  expect(fixture.tasks.size).toBe(1);
+  expect([...fixture.tasks.values()][0].description).toContain('mail.google.com');
+});
+test('Account settings lists selected calendars and saves changes', async ({ page }) => {
+  const fixture = await prepare(page);
+  fixture.connectGoogleCalendar([], [
+    { id: 'primary', name: 'Personal', primary: true },
+    { id: 'work', name: 'Work', primary: false },
+  ]);
+  await page.goto('/cboard/account');
+  await expect(page.getByRole('heading', { name: 'Google Calendar' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+  await page.locator('.google-calendar-disclosure > summary').click();
+  await page.getByRole('checkbox', { name: /Work/ }).check();
+  await page.getByRole('button', { name: 'Save calendars' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Calendar selection saved.' })).toBeVisible();
+  expect(fixture.selectedCalendars()).toEqual(['primary', 'work']);
+});
+
+test('disconnecting Gmail or Calendar preserves the other integration after refresh', async ({ page }) => {
+  const fixture = await prepare(page);
+  fixture.connectGmail();
+  fixture.connectGoogleCalendar();
+  await page.goto('/cboard/account');
+
+  const gmail = page.locator('.gmail-settings');
+  const calendar = page.locator('.google-calendar-settings');
+  await expect(gmail.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+  await expect(calendar.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+  await gmail.getByRole('button', { name: 'Disconnect Gmail' }).click();
+  await expect(gmail.getByRole('status').filter({ hasText: 'Gmail was disconnected from CBoard' })).toBeVisible();
+  await expect(calendar.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+  await page.reload();
+  await expect(gmail.getByRole('button', { name: 'Connect Gmail' })).toBeVisible();
+  await expect(calendar.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+
+  fixture.connectGmail();
+  await page.reload();
+  await calendar.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(calendar.getByRole('status').filter({ hasText: 'Google Calendar was disconnected from CBoard' })).toBeVisible();
+  await expect(gmail.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+  await page.reload();
+  await expect(calendar.getByRole('button', { name: 'Connect Google Calendar' })).toBeVisible();
+  await expect(gmail.getByRole('status').filter({ hasText: 'Connected' })).toBeVisible();
+});
+
 
 
 
@@ -148,10 +287,11 @@ test('My Life presents connected module summaries and remains usable on mobile a
   for (const name of ['Finance', 'Health & Food', 'Weight', 'Training', 'Goals & Habits', 'Groceries']) {
     await expect(page.getByRole('region', { name })).toBeVisible();
   }
+  for (const name of ['Calories', 'Protein', 'Carbohydrates', 'Fat']) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByText('Your shopping list is clear.')).toBeVisible();
   await page.setViewportSize({ width: 1366, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
 });
-
 test('Dashboard widgets can be customized, pinned, and restored after refresh on phone and desktop', async ({ page }) => {
   const fixture = await prepare(page);
   for (const width of [390, 1366]) {
@@ -234,4 +374,36 @@ test('a stale layout save leaves the newer cross-device preference untouched', a
   await expect(page.locator('[data-dashboard-widget="groceries"]')).toHaveCount(0);
   await expect(page.locator('[data-dashboard-widget="finance-overview"]')).toHaveCount(0);
   expect(fixture.getDashboardPreference().value.widgets.some(widget => widget.id === 'groceries')).toBe(false);
+});
+
+test('Profile settings stay usable across phone, tablet, desktop, and Matrix theme', async ({ page }) => {
+  const fixture = await prepare(page);
+  await page.goto('/cboard/account');
+  await expect(page.getByRole('heading', { name: 'Profile & security' })).toBeVisible();
+  for (const width of [390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('link', { name: 'Data & backup' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
+  }
+  await page.getByLabel('Display name').fill('Ayyaz QA');
+  await page.getByLabel('Username').fill('today_qa');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect.poll(() => fixture.profileSaveCalls()).toBe(1);
+  await page.getByLabel('Current password').fill('current-password');
+  await page.getByLabel('New password', { exact: true }).fill('new-password');
+  await page.getByLabel('Confirm new password').fill('different-password');
+  await page.getByRole('button', { name: 'Update password' }).click();
+  await expect(page.getByText('The new passwords do not match.').first()).toBeVisible();
+  await page.getByRole('link', { name: 'Connected apps' }).click();
+  await expect(page.locator('#connected-apps')).toBeInViewport();
+  await page.locator('.gmail-privacy-disclosure > summary').click();
+  await expect(page.getByText('Requested permission: read-only Gmail access.')).toBeVisible();
+  await page.locator('#data-section').scrollIntoViewIfNeeded();
+  await page.locator('.backup-disclosure > summary').first().click();
+  await expect(page.getByRole('button', { name: 'Review selected apps' })).toBeVisible();
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'matrix'; });
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.account-section-nav')).backgroundColor)).toBeTruthy();
+  await page.locator('html').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(':focus-visible')).toHaveCount(1);
 });

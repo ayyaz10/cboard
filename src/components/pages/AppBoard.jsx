@@ -18,7 +18,7 @@ import { DEFAULT_DASHBOARD_LAYOUT, DASHBOARD_PREFERENCES_KEY, getWidgetRequireme
 import { Button } from '../ui/Button.jsx';
 
 const VIEW_KEY = 'cboard:dashboard-view-size:v1';
-const ALL_SUMMARY_KEYS = ['finance', 'training', 'goals', 'weight', 'food'];
+const ALL_SUMMARY_KEYS = ['finance', 'training', 'goals', 'weight', 'food', 'groceries'];
 
 export function AppBoard({ calculators }) {
   const { user } = useAuth();

@@ -1,4 +1,4 @@
-﻿import { APP_MODULES } from '../../components/layout/appModules.js';
+import { APP_MODULES } from '../../components/layout/appModules.js';
 
 export const DASHBOARD_PREFERENCES_VERSION = 1;
 export const DASHBOARD_PREFERENCES_KEY = 'cboard:dashboard-widgets:v1';
@@ -6,13 +6,18 @@ export const DASHBOARD_PREFERENCES_KEY = 'cboard:dashboard-widgets:v1';
 export const DASHBOARD_WIDGETS = Object.freeze([
   { id: 'next-action', required: true, defaultSize: 'compact', name: 'Next Action', description: 'The next task or reminder due today.', requirements: [], destination: '/board', sizes: ['compact', 'expanded'], defaultVisible: true, position: 10 },
   { id: 'today-agenda', required: true, defaultSize: 'expanded', name: "Today's Agenda", description: 'Your tasks and reminders for the selected time period.', requirements: [], destination: '/board', sizes: ['compact', 'expanded'], defaultVisible: true, position: 20 },
-  { id: 'needs-attention', defaultSize: 'compact', name: 'Needs Attention', description: 'Overdue work, upcoming Finance payments, and today’s Training plan.', requirements: ['finance', 'training'], destination: '/board', sizes: ['compact', 'expanded'], defaultVisible: true, position: 30 },
+  { id: 'needs-attention', defaultSize: 'compact', name: 'Needs Attention', description: "Overdue work, upcoming Finance payments, and today's Training plan.", requirements: ['finance', 'training'], destination: '/board', sizes: ['compact', 'expanded'], defaultVisible: true, position: 30 },
   { id: 'finance-overview', defaultSize: 'compact', name: 'Finance Overview', description: 'A short summary from the existing Finance ledger.', requirements: ['finance'], destination: '/finance', sizes: ['compact', 'expanded'], defaultVisible: true, position: 40 },
   { id: 'goals-progress', defaultSize: 'compact', name: 'Goals & Progress', description: 'Configured Progress Tracker goals and the next deadline.', requirements: ['goals'], destination: '/progress-tracker', sizes: ['compact', 'expanded'], defaultVisible: true, position: 50 },
   { id: 'training', defaultSize: 'compact', name: 'Training', description: 'Your saved Training plan and recent session.', requirements: ['training'], destination: '/training', sizes: ['compact', 'expanded'], defaultVisible: true, position: 60 },
   { id: 'pinned-tools', defaultSize: 'compact', name: 'Pinned Tools', description: 'Shortcuts to calculators and CBoard modules you choose.', requirements: [], destination: '/calculators', sizes: ['compact', 'expanded'], defaultVisible: true, position: 70 },
-  { id: 'weight-health', defaultSize: 'compact', name: 'Weight & Health', description: 'Recent weigh-ins and today’s food diary summary.', requirements: ['weight', 'food'], destination: '/weight-progress', sizes: ['compact', 'expanded'], defaultVisible: false, position: 80 },
+  { id: 'weight-health', defaultSize: 'compact', name: 'Weight & Health', description: "Recent weigh-ins and today's food diary summary.", requirements: ['weight', 'food'], destination: '/weight-progress', sizes: ['compact', 'expanded'], defaultVisible: false, position: 80 },
   { id: 'groceries', defaultSize: 'compact', name: 'Groceries', description: 'A shortcut to your existing pantry and shopping list.', requirements: [], destination: '/groceries', sizes: ['compact'], defaultVisible: false, position: 90 },
+  { id: 'wishlist-priorities', defaultSize: 'compact', name: 'Wishlist Priorities', description: 'A few purchases you marked as important.', requirements: ['life-plans'], destination: '/plans?tab=wishlist', sizes: ['compact', 'expanded'], defaultVisible: false, position: 110 },
+  { id: 'big-goal-progress', defaultSize: 'compact', name: 'Big Goal Progress', description: 'Your active long-term plans.', requirements: ['life-plans'], destination: '/plans?tab=goals', sizes: ['compact', 'expanded'], defaultVisible: false, position: 120 },
+  { id: 'upcoming-countdowns', defaultSize: 'compact', name: 'Upcoming Countdowns', description: 'Dates you are looking forward to.', requirements: ['life-plans'], destination: '/plans?tab=countdowns', sizes: ['compact', 'expanded'], defaultVisible: false, position: 130 },
+  { id: 'vision-board-preview', defaultSize: 'compact', name: 'Vision Board', description: 'A small preview of your private reference images.', requirements: ['life-plans'], destination: '/plans?tab=vision', sizes: ['compact', 'expanded'], defaultVisible: false, position: 140 },
+  { id: 'gmail-inbox', defaultSize: 'compact', name: 'Gmail Inbox', description: 'A small summary of recent emails that may need attention.', requirements: [], destination: '/inbox', sizes: ['compact', 'expanded'], defaultVisible: false, position: 100 },
 ]);
 
 export const DEFAULT_DASHBOARD_LAYOUT = Object.freeze({

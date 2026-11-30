@@ -169,3 +169,23 @@ for (const width of [390, 1366]) {
     await context.close();
   });
 }
+
+for (const width of [390, 1366]) {
+  test(`credit plan progress stays readable without changing totals at ${width}px`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width === 390, hasTouch: width === 390 });
+    const page = await context.newPage();
+    await page.goto('/cboard/tests/ui/fixtures/finance-credit-payment.html');
+    await page.getByRole('button', { name: 'Open Credit Purchases' }).click();
+    await page.getByRole('button', { name: 'Seed schedule revision plan' }).click();
+    await expect(page.locator('.f-credit-primary-metric .f-credit-metric')).toContainText('$120.00 remaining of $120.00 total repayable');
+    const card = page.locator('.f-credit-plan').filter({ hasText: 'Schedule revision test' });
+    await expect(card.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    await expect(card).toContainText('0 of 3 payments completed - 3 remaining');
+    await expect(card).toContainText('$120.00 remaining of $120.00 total');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+    const agreement = JSON.parse(await page.getByTestId('finance-state').textContent()).creditAgreements[0];
+    expect(agreement.totalRepayable).toBe(12000);
+    expect(agreement.schedule.reduce((total, row) => total + row.amount, 0)).toBe(12000);
+    await context.close();
+  });
+}

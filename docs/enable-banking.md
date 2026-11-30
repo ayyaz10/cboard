@@ -21,6 +21,7 @@ The bank picker obtains the current Enable Banking list using country `GB`, PSU 
 | `ENABLE_BANKING_ENVIRONMENT` | `SANDBOX` or `PRODUCTION`; this must match the registered application |
 | `ENABLE_BANKING_REDIRECT_URI` | `https://<project-ref>.supabase.co/functions/v1/banking/callback` |
 | `APP_ORIGIN` | CBoard HTTPS origin (no path) |
+| `APP_CORS_ORIGINS` | Optional comma-separated exact browser origins (for example the live origin and `http://localhost:5173`); `APP_ORIGIN` remains allowed |
 | `APP_BASE_PATH` | Vite app base path; this repository uses `/cboard/` |
 | `BANKING_ALLOWED_USER_EMAIL` | Email address of the single CBoard account allowed to use bank connections |
 

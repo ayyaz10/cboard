@@ -1,8 +1,8 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react';
-import { loadFinanceLifeSummary, loadFoodLifeSummary, loadGoalLifeSummary, loadTrainingLifeSummary, loadWeightLifeSummary } from '../../services/lifeOverviewService.js';
+import { loadFinanceLifeSummary, loadFoodLifeSummary, loadGoalLifeSummary, loadGroceriesLifeSummary, loadTrainingLifeSummary, loadWeightLifeSummary } from '../../services/lifeOverviewService.js';
 
 const LOADERS = { finance: loadFinanceLifeSummary, training: loadTrainingLifeSummary,
-  goals: loadGoalLifeSummary, weight: loadWeightLifeSummary, food: loadFoodLifeSummary };
+  goals: loadGoalLifeSummary, weight: loadWeightLifeSummary, food: loadFoodLifeSummary, groceries: loadGroceriesLifeSummary };
 const KEYS = Object.keys(LOADERS);
 function emptySections() { return Object.fromEntries(KEYS.map(key => [key, { status: 'loading', data: null, error: '' }])); }
 

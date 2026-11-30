@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { deriveFinancePosition } from './financeLedger.js';
+import { getCreditProgress } from './creditProgress.js';
 import { formatMoney, moneyInput, parseMoney } from './financeMath.js';
 import { id, today } from './financeData.js';
 import { useReminders } from '../focusTimer/ReminderProvider.jsx';
@@ -185,8 +186,10 @@ export function FinanceCreditPurchases({ data, change, busy, confirmAction, setT
     return (data.creditAgreements || []).map(agreement => {
       const status = getCreditAgreementStatus(data, agreement, transactionIndex);
       const balances = getCreditAgreementBalances(data, agreement, transactionIndex);
-      const next = getCreditAgreementRepaymentSummary(data, agreement, transactionIndex).nextPayment;
-      return { agreement, status, balances, next: next?.instalment || null, nextBalance: next, isActive: status === 'active' };
+      const repayment = getCreditAgreementRepaymentSummary(data, agreement, transactionIndex);
+      const next = repayment.nextPayment;
+      const progress = getCreditProgress({ status, paidAmount: balances.paidTotal, remainingAmount: balances.totalRemaining, totalAmount: repayment.totalRepayable, completedPayments: repayment.completedInstallments, totalPayments: repayment.totalInstallments, remainingPayments: repayment.remainingInstallments });
+      return { agreement, status, balances, repayment, progress, next: next?.instalment || null, nextBalance: next, isActive: status === 'active' };
     }).filter(({ agreement, status, isActive }) => {
       const text = `${agreement.title} ${agreement.merchant || ''} ${agreement.notes || ''} ${agreement.reference || ''}`.toLocaleLowerCase();
       if (!text.includes(search)) return false;
@@ -578,7 +581,7 @@ export function FinanceCreditPurchases({ data, change, busy, confirmAction, setT
       <header className="f-credit-header"><div><span className="f-overview-eyebrow">Purchase finance</span><h2 id="credit-purchases-heading">Credit Purchases</h2><p className="f-help">Track instalments and Pay Later plans separately from personal debt.</p></div><button type="button" className="f-primary" onClick={beginCreate}>＋ Credit Purchase</button></header>
       <div className="f-credit-metrics">
         <div className="f-credit-primary-metric">
-        <CreditMetric label="Credit outstanding" amount={summary.outstanding} currency={currency} hint={`${summary.activePlans} active plan${summary.activePlans === 1 ? '' : 's'}`}/>
+        <CreditMetric label="Credit outstanding" amount={summary.outstanding} currency={currency} hint={`${formatMoney(summary.outstanding, currency)} remaining of ${formatMoney(summary.totalRepayable, currency)} total repayable`}/>
         </div>
         <div className="f-credit-supporting-metrics">
         <CreditMetric label="Monthly commitment" amount={summary.monthlyCommitment} currency={currency} hint="Scheduled over the next 30 days"/>
@@ -593,7 +596,7 @@ export function FinanceCreditPurchases({ data, change, busy, confirmAction, setT
       </section>}
       <div className="f-credit-tools"><label className="f-credit-search">Search<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Purchase, provider, notes or reference" aria-label="Search credit purchases"/></label><label className="f-credit-filter">Filter<select value={view} onChange={event => setView(event.target.value)}><option value="active">Active</option><option value="overdue">Overdue</option><option value="settled">Settled</option><option value="cancelled">Cancelled</option><option value="archived">Archived</option><option value="due-soon">Due soon</option><option value="zero">0% finance</option><option value="interest">Interest-bearing</option></select></label></div>
       <div className="f-credit-section-head"><div><span className="f-overview-eyebrow">{['settled', 'cancelled', 'archived'].includes(view) ? 'History' : 'Next payment first'}</span><h3>{view === 'settled' ? 'Settled agreements' : view === 'cancelled' ? 'Cancelled agreements' : view === 'archived' ? 'Archived agreements' : view === 'overdue' ? 'Overdue agreements' : view === 'due-soon' ? 'Due soon' : 'Active plans'}</h3></div><span className="f-credit-count">{plans.length}</span></div>
-      {plans.length ? <div className="f-credit-list">{plans.map(({ agreement, balances, next, nextBalance, status }) => {
+      {plans.length ? <div className="f-credit-list">{plans.map(({ agreement, balances, progress, next, nextBalance, status }) => {
         const planMenuOpen = openPlanMenuId === agreement.id;
         const closePlanMenu = () => { setOpenPlanMenuId(''); setPlanMenuPosition(null); };
         const itemProps = { role: 'menuitem', tabIndex: 0, disabled: busy, className: 'f-button' };
@@ -602,7 +605,8 @@ export function FinanceCreditPurchases({ data, change, busy, confirmAction, setT
             <span className="f-credit-plan-main"><span className="f-credit-plan-name">{agreement.title}</span><span className="f-credit-plan-meta">{agreement.merchant || 'Credit purchase'}{' \u00b7 '}{agreement.archivedAt ? 'Archived' : statusLabels[status] || statusLabels[getCreditAgreementStatus(data, agreement, transactionIndex)]}</span></span>
             <strong className="f-credit-plan-balance"><Money amount={balances.totalRemaining} currency={currency}/> <small>left</small></strong>
             <span className="f-credit-plan-next">{next ? <>Next payment <strong><Money amount={nextBalance.remaining} currency={currency}/></strong>{' \u00b7 '}{moneyDate(next.dueDate)}</> : statusLabels[getCreditAgreementStatus(data, agreement, transactionIndex)]}</span>
-            <span className="f-credit-plan-progress">{agreement.totalRepayable ? `${Math.min(100, Number((balances.paidTotal * 100 / agreement.totalRepayable).toFixed(2)))}% repaid` : 'No payment history'}{' \u00b7 '}{agreement.term} total payments{' \u00b7 '}{agreement.financeMode === 'apr' ? `${agreement.apr}% APR` : agreement.financeCharge ? 'Fixed finance fee' : '0% finance'}</span>
+            <span className="f-credit-plan-progress">{agreement.financeMode === 'apr' ? `${agreement.apr}% APR` : agreement.financeCharge ? 'Fixed finance fee' : '0% finance'}</span>
+            <span className="f-credit-plan-progress-block">{progress.available ? <><span className="f-credit-progress-heading"><span>{progress.label === 'Completed' ? 'Plan completed' : Number.isInteger(progress.totalPayments) && progress.totalPayments > 0 ? `${progress.completedPayments} of ${progress.totalPayments} payments completed - ${progress.remainingPayments} remaining` : `${formatMoney(balances.paidTotal, currency)} paid of ${formatMoney(repayment.totalRepayable, currency)}`}</span><strong>{progress.label}</strong></span><span className="f-credit-card-progress-bar" role="progressbar" aria-label={`${agreement.title}: ${progress.label}`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress.percent}><span style={{ width: `${progress.percent}%` }}/></span><span className="f-credit-progress-remaining">{formatMoney(progress.remainingAmount, currency)} remaining of {formatMoney(progress.totalAmount, currency)} total</span></> : <span>{progress.label}</span>}</span>
           </button>
           <div className="f-credit-list-more">
             <button ref={planMenuOpen ? planMenuTriggerRef : null} type="button" className="f-button f-credit-menu-trigger" aria-label={`More actions for ${agreement.title}`} aria-haspopup="menu" aria-expanded={planMenuOpen} onClick={() => { setPlanMenuPosition(null); setOpenPlanMenuId(planMenuOpen ? '' : agreement.id); }} onKeyDown={event => { if (event.key === 'ArrowDown' && !planMenuOpen) { event.preventDefault(); setOpenPlanMenuId(agreement.id); } }}><span aria-hidden="true">{'\u22ef'}</span></button>

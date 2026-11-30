@@ -612,6 +612,7 @@ test('Credit overview separates active, settled, cancelled, and archived agreeme
   assert.equal(summary.cancelledPlans, 1);
   assert.equal(summary.archivedPlans, 1);
   assert.equal(summary.outstanding, 240_000);
+  assert.equal(summary.totalRepayable, 240_000);
   assert.equal(summary.nextPayment.agreement.id, active.id);
 });
 
