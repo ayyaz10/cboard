@@ -83,3 +83,53 @@ test('outstanding balance excludes cancelled plans and reflects partial paid amo
   assert.equal(result.dueInstallments.find(item => item.installmentId === first.id).amount, first.amount - 2_000);
   assert.equal(createCreditTransactionIndex(state).paymentsByInstalment.get(`${agreement.id}:${first.id}`).length, 1);
 });
+
+test('a zero-due month stays distinct from the upcoming typical monthly load and exposes exact calculation rows', () => {
+  const { state, agreement } = stateWithAgreement({ title: 'Laptop', amount: 303_375, term: 3, firstPaymentDate: '2026-12-15' });
+  state.transactions.push({ id: 'nov-income', title: 'November salary', type: 'income', amount: 67_500, date: '2026-11-05' });
+  state.recurring.push({ id: 'rent-plan', title: 'Rent', type: 'expense', amount: 8_960, frequency: 'monthly', active: true });
+  const summary = buildFinancialCommitments(state, '2026-11', '2026-11-30');
+  const actual = summary.metrics('actual');
+
+  assert.equal(summary.actualIncome, 67_500);
+  assert.equal(summary.creditCommitments, 0);
+  assert.equal(actual.burdenPercent, 0);
+  assert.equal(summary.outstanding, 303_375);
+  assert.equal(actual.estimatedRemaining, 58_540);
+  assert.deepEqual(summary.actualIncomeRows.map(row => [row.id, row.amount]), [['nov-income', 67_500]]);
+  assert.deepEqual(actual.expenseItems.map(row => [row.id, row.amount]), [['rent-plan', 8_960]]);
+  assert.equal(summary.upcomingInstallments[0].dueDate, '2026-12-15');
+  assert.equal(summary.typicalMonthlyCreditLoad, agreement.schedule[0].amount);
+  assert.equal(summary.purchaseBreakdown[0].balance, 303_375);
+  assert.equal(summary.purchaseBreakdown[0].typicalInstallment, agreement.schedule[0].amount);
+  assert.equal(summary.purchaseBreakdown[0].nextDueDate, '2026-12-15');
+  assert.equal(summary.metrics('projected').income, null);
+});
+
+test('incomplete active recurring expense cadence makes remaining estimate unavailable instead of understating costs', () => {
+  const state = initialFinanceState();
+  state.transactions.push({ id: 'income', type: 'income', amount: 50_000, date: '2026-04-05' });
+  state.recurring.push({ id: 'unknown-expense', type: 'expense', amount: 10_000, frequency: 'daily', active: true });
+  const summary = buildFinancialCommitments(state, '2026-04');
+  assert.equal(summary.recurringExpensesComplete, false);
+  assert.equal(summary.metrics('actual').estimatedRemaining, null);
+});
+
+test('an invalid recurring income cadence does not create a partial projected income total', () => {
+  const state = initialFinanceState();
+  state.recurring.push({ id: 'valid', type: 'income', amount: 10_000, frequency: 'monthly', active: true });
+  state.recurring.push({ id: 'invalid', type: 'income', amount: 5_000, frequency: 'daily', active: true });
+  const summary = buildFinancialCommitments(state, '2026-04');
+  assert.equal(summary.projectedIncomeAvailable, false);
+  assert.equal(summary.metrics('projected').income, null);
+});
+
+test('a missing active purchase schedule makes due installments and burden unavailable', () => {
+  const { state, agreement } = stateWithAgreement({ title: 'Unscheduled plan', amount: 15_000 });
+  state.transactions.push({ id: 'income', type: 'income', amount: 50_000, date: '2026-01-05' });
+  agreement.schedule = [];
+  const summary = buildFinancialCommitments(state, '2026-01');
+  assert.equal(summary.creditCommitmentsAvailable, false);
+  assert.equal(summary.metrics('actual').burdenPercent, null);
+  assert.equal(summary.metrics('actual').estimatedRemaining, null);
+});
