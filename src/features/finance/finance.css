@@ -533,3 +533,4 @@ html[data-theme="matrix"] .finance .f-commitment-breakdown{border-color:var(--ma
 html[data-theme="matrix"] .finance .f-commitment-breakdown li{border-color:var(--matrix-border)}
 html[data-theme="matrix"] .finance .f-commitment-breakdown li small{color:var(--matrix-muted)}
 @media(max-width:700px){.f-commitment-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.f-commitment-metric{padding:.8rem}.f-commitment-metric>strong{font-size:1.15rem}.f-commitment-purchases li>button{align-items:flex-start}.f-commitment-breakdown li>span,.f-commitment-breakdown li>button{align-items:flex-start;flex-direction:column}}
+.f-commitment-metric .f-info{background:var(--color-accent);color:var(--color-accent-contrast)}
