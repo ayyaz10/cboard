@@ -5,6 +5,10 @@ const CACHE = PREFIX + CONFIG.version;
 const assets = new Map(CONFIG.assets.map(asset => [new URL(asset.url, self.location.origin).href, asset]));
 const shellURL = new URL(`${CONFIG.base}index.html`, self.location.origin).href;
 
+// Releases published without Supabase configuration. Their cached shell cannot sign in and
+// their login page cannot offer an update, so this worker replaces them without waiting.
+const BROKEN_CACHES = ['8a4eea9ca2fe65d4e4a0'].map(version => PREFIX + version);
+
 function publicRequest(asset) {
   return new Request(new URL(asset.url, self.location.origin), { cache: 'reload', credentials: 'omit', integrity: asset.integrity });
 }
@@ -13,6 +17,7 @@ self.addEventListener('install', event => {
     try {
       const cache = await caches.open(CACHE);
       await cache.addAll(CONFIG.assets.filter(asset => !asset.optional).map(publicRequest));
+      if ((await caches.keys()).some(key => BROKEN_CACHES.includes(key))) await self.skipWaiting();
     } catch (error) {
       await caches.delete(CACHE);
       throw error; // Keep the previous worker if a deployment is incomplete.
@@ -22,8 +27,8 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     // Keep one preceding build for open tabs' lazy chunks. Never touch app storage.
-    const previous = (await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE);
-    await Promise.all(previous.slice(0, -1).map(key => caches.delete(key)));
+    const previous = (await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE && !BROKEN_CACHES.includes(key));
+    await Promise.all([...previous.slice(0, -1), ...BROKEN_CACHES].map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });

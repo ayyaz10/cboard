@@ -115,3 +115,14 @@ test('old open tabs can load previous hashed chunks without using an older docum
   assert.equal(await (await sw.request('/cboard/assets/app-old.js')).text(),'old chunk');
   assert.equal(await (await sw.request('/cboard/',{mode:'navigate'})).text(),'CBoard shell');
 });
+
+test('a cached build published without configuration is replaced without waiting', async () => {
+  const worker = setup();
+  await worker.lifecycle('install');
+  assert.equal(worker.activated, 0);
+  worker.stores.set(`${prefix}8a4eea9ca2fe65d4e4a0`, new Map());
+  await worker.lifecycle('install');
+  assert.equal(worker.activated, 1);
+  await worker.lifecycle('activate');
+  assert.equal(worker.stores.has(`${prefix}8a4eea9ca2fe65d4e4a0`), false);
+});
