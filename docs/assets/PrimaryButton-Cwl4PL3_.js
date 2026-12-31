@@ -1,0 +1,1 @@
+import{j as n,aC as s}from"./index-BCTCN0Q8.js";function m({children:t,type:r="button",className:a="",...o}){return n.jsx(s,{type:r,...o,variant:"primary",className:`primary-button w-full sm:w-auto ${a}`,children:t})}export{m as P};

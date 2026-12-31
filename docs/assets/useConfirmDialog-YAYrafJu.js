@@ -1,0 +1,1 @@
+import{c as n}from"./index-BCTCN0Q8.js";function t(){const[r,e]=n.useState(null);return{confirm:n.useCallback(a=>new Promise(l=>{e({title:a.title,message:a.message,confirmLabel:a.confirmLabel,cancelLabel:a.cancelLabel,confirmVariant:a.confirmVariant,onConfirm:()=>{e(null),l(!0)},onCancel:()=>{e(null),l(!1)}})}),[]),dialog:r}}export{t as u};
